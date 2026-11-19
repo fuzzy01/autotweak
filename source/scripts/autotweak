@@ -1930,32 +1930,114 @@ dump_diagnostics() {
   dump_relevant_cmdline
 }
 
+#
+# Settings owned by Unraid
+#
+# Where Unraid has its own setting for a knob, AutoTweak leaves that knob to
+# Unraid. Two tools writing the same sysfs file just overwrite each other, and
+# which one wins depends on boot and array-start order.
+
+UNRAID_DYNAMIX="/usr/local/emhttp/plugins/dynamix"
+
+# Print Unraid's Power Mode (CPU governor) if this Unraid version has the
+# setting (Settings > Power Options > Power Mode, Unraid 7.0 and later).
+# Prints "default" when the user never saved one. Returns 1 without the setting.
+unraid_power_mode() {
+  [ -f "$UNRAID_DYNAMIX/scripts/powermode" ] || return 1
+  local mode=""
+  # Same lookup as Unraid's rc.cpufreq
+  if [ -r /boot/config/plugins/dynamix/dynamix.cfg ]; then
+    mode=$(grep -Pom1 '^powermode="\K[^"]+' /boot/config/plugins/dynamix/dynamix.cfg)
+  fi
+  echo "${mode:-default}"
+}
+
+# Print the kernel parameters of Unraid's default boot entry as saved for the
+# next boot. Unraid boots with GRUB when /boot/grub/grub.cfg exists.
+unraid_saved_boot_params() {
+  if [ -f /boot/grub/grub.cfg ]; then
+    tr -d '\r' < /boot/grub/grub.cfg | awk '
+      /^[[:space:]]*menuentry[[:space:]]/ { in_entry = ($0 ~ /["'\'']Unraid OS["'\'']/) }
+      in_entry && /^[[:space:]]*linux[[:space:]]/ { print; exit }'
+  elif [ -f /boot/syslinux/syslinux.cfg ]; then
+    tr -d '\r' < /boot/syslinux/syslinux.cfg | awk '
+      tolower($0) ~ /^[[:space:]]*label[[:space:]]/ {
+        in_label = (tolower($0) ~ /^[[:space:]]*label[[:space:]]+unraid os[[:space:]]*$/)
+      }
+      in_label && /^[[:space:]]*(kernel|append)[[:space:]]/ { print }'
+  fi
+}
+
+# Print the state of an exact kernel parameter (name=value):
+#   on               in the running kernel and saved for the next boot
+#   on-after-reboot  saved for the next boot only
+#   on-until-reboot  in the running kernel, removed for the next boot
+# Prints nothing and returns 1 when it is in neither.
+boot_param_state() {
+  local param=" $1 " running saved
+  local in_running=0 in_saved=0
+  running=" $(cat /proc/cmdline 2>/dev/null) "
+  saved=" $(unraid_saved_boot_params | tr '\n\t' '  ') "
+
+  [[ "$running" == *"$param"* ]] && in_running=1
+  [[ "$saved" == *"$param"* ]] && in_saved=1
+
+  if (( in_running && in_saved )); then echo "on"
+  elif (( in_saved )); then echo "on-after-reboot"
+  elif (( in_running )); then echo "on-until-reboot"
+  else return 1
+  fi
+}
+
+# Unraid-owned settings for the settings page, as ini lines
+unraid_owned_settings() {
+  local mode governor=""
+  mode=$(unraid_power_mode)
+  [ -r /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor ] &&
+    governor=$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor)
+  echo "POWER_MODE=\"$mode\""
+  echo "GOVERNOR_NOW=\"$governor\""
+  echo "PCIE_ASPM_OFF=\"$(boot_param_state pcie_aspm=off)\""
+  echo "NVME_APST_OFF=\"$(boot_param_state nvme_core.default_ps_max_latency_us=0)\""
+  # Boot Parameters page: Unraid 7.3 and later. Before that, Main > Flash.
+  if [ -f "$UNRAID_DYNAMIX/BootParameters.page" ]; then
+    echo 'BOOT_PARAMS_URL="/Settings/BootParameters"'
+  else
+    echo 'BOOT_PARAMS_URL="/Main/Flash"'
+  fi
+}
+
 
 apply () {
   log "Appply $POWER_PROFILE profile"
 
-  case "$POWER_PROFILE" in
-    "performance")
-      set_scaling_governor "performance"
-      set_cpu_performance_preference "performance"
-      ;;
-    "balanced")
-      file="/sys/devices/system/cpu/cpu0/cpufreq/scaling_available_governors"
-      if [ -r "$file" ] && grep -q "schedutil" "$file"; then
-        set_scaling_governor "schedutil"
-      else
+  local unraid_mode
+  if unraid_mode=$(unraid_power_mode); then
+    log "CPU governor is set by Unraid Power Mode ($unraid_mode), not applying power profile $POWER_PROFILE (governor and energy preference)"
+  else
+    case "$POWER_PROFILE" in
+      "performance")
+        set_scaling_governor "performance"
+        set_cpu_performance_preference "performance"
+        ;;
+      "balanced")
+        file="/sys/devices/system/cpu/cpu0/cpufreq/scaling_available_governors"
+        if [ -r "$file" ] && grep -q "schedutil" "$file"; then
+          set_scaling_governor "schedutil"
+        else
+          set_scaling_governor "powersave"
+        fi
+        set_cpu_performance_preference "balance_performance"
+        ;;
+      "powersave")
         set_scaling_governor "powersave"
-      fi
-      set_cpu_performance_preference "balance_performance"
-      ;;
-    "powersave")
-      set_scaling_governor "powersave"
-      set_cpu_performance_preference "balance_power"
-      ;;
-    "powersupersave")
-      set_scaling_governor "powersave"
-      set_cpu_performance_preference "power"
-  esac
+        set_cpu_performance_preference "balance_power"
+        ;;
+      "powersupersave")
+        set_scaling_governor "powersave"
+        set_cpu_performance_preference "power"
+    esac
+  fi
 
   if [ "$TURBO" = "disable" ]; then
     set_no_turbo 1
@@ -1969,7 +2051,12 @@ apply () {
     set_dynamic_boost 1
   fi
 
-  set_aspm_policy "$ASPM_POLICY"
+  local unraid_state
+  if unraid_state=$(boot_param_state pcie_aspm=off); then
+    log "PCIe ASPM is turned off by Unraid (pcie_aspm=off, $unraid_state), not applying ASPM policy $ASPM_POLICY"
+  else
+    set_aspm_policy "$ASPM_POLICY"
+  fi
 
   if [ "$PCI_PM_CONTROL" != "default" ]; then
     set_pci_power_control "$PCI_PM_CONTROL" "$PCI_PM_BANNED"
@@ -1982,7 +2069,14 @@ apply () {
   set_sata_link_power_management "$SATA_LINK_PM"
 
   if [ "$NVME_APST_POLICY" != "default" ]; then
-    set_all_nvme_apst_policy "$NVME_APST_POLICY"
+    # set_all_nvme_apst_policy already leaves APST alone while the running kernel
+    # has nvme_core.default_ps_max_latency_us=0. Saved for the next boot only,
+    # the user has decided too, and that boot turns APST off anyway.
+    if [ "$(boot_param_state nvme_core.default_ps_max_latency_us=0)" = "on-after-reboot" ]; then
+      log "NVMe APST is disabled from the next boot by nvme_core.default_ps_max_latency_us=0 in the saved boot entry, not applying NVMe policy $NVME_APST_POLICY"
+    else
+      set_all_nvme_apst_policy "$NVME_APST_POLICY"
+    fi
   else
     restore_nvme_apst_default
   fi
@@ -2039,11 +2133,18 @@ apply () {
 unapply () {
   log "Unappply autotweak settings"
   
-  set_scaling_governor "performance"
-  set_cpu_performance_preference "performance"
+  # Leave the governor to Unraid where Unraid sets it
+  if ! unraid_power_mode > /dev/null; then
+    set_scaling_governor "performance"
+    set_cpu_performance_preference "performance"
+  fi
   set_dynamic_boost 0
   set_no_turbo 0
-  set_aspm_policy "default"
+  # The kernel refuses ASPM policy writes while pcie_aspm=off is active
+  case "$(boot_param_state pcie_aspm=off)" in
+    on|on-until-reboot) ;;
+    *) set_aspm_policy "default" ;;
+  esac
 
   set_sata_link_power_management "max_performance"
   restore_nvme_apst_default
