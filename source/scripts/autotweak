@@ -727,7 +727,7 @@ get_device_interrupts_cpus() {
   fi
 
   # Find interrupt numbers for the device
-  local interrupts=$(grep "$device_name" /proc/interrupts | awk '{print $1}' | tr -d ':')
+  local interrupts=$(grep -iw "$device_name" /proc/interrupts | awk '{print $1}' | tr -d ':')
  
   # Loop through each interrupt number to get the effective_affinity_list
   local -a cpu_array=()
@@ -908,7 +908,7 @@ set_rtl8125_interrupt_affinity() {
   local rx_queue_count=$(ls -d /sys/class/net/"$interface"/queues/rx-* | wc -l)
 
    # Find the interrupts associated with the given network interface
-  local interrupts=($(grep -i "$interface" /proc/interrupts | awk '{print $1}' | tr -d ':'))
+  local interrupts=($(grep -iw "$interface" /proc/interrupts | awk '{print $1}' | tr -d ':'))
   local irq_count=${#interrupts[@]}
 
   if [ "$irq_count" -eq 0 ]; then
@@ -1086,7 +1086,7 @@ set_generic_nic_interrupt_affinity() {
   fi
 
    # Find the interrupt associated with the given network interface
-  local interrupts=($(grep -i "$interface" /proc/interrupts | awk '{print $1}' | tr -d ':'))
+  local interrupts=($(grep -iw "$interface" /proc/interrupts | awk '{print $1}' | tr -d ':'))
   local irq_count=${#interrupts[@]}
 
   if [ "$irq_count" -eq 0 ]; then
