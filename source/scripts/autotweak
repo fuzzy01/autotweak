@@ -266,6 +266,32 @@ set_aspm_feature() {
   log "ASPM feature '$feature' set to '$value' for device $device"
 }
 
+# Normalize a comma-separated ban list: trim whitespace, drop empty/invalid tokens.
+# Prints one valid token per line (driver/device names: letters, digits, _, -).
+normalize_ban_list() {
+  local list_str="$1"
+  local OIFS=$IFS
+  local token
+  local -a raw_tokens
+
+  IFS=',' read -r -a raw_tokens <<< "$list_str"
+  IFS=$OIFS
+
+  for token in "${raw_tokens[@]}"; do
+    # Trim leading/trailing whitespace
+    token="${token#"${token%%[![:space:]]*}"}"
+    token="${token%"${token##*[![:space:]]}"}"
+    if [ -z "$token" ]; then
+      continue
+    fi
+    if [[ ! "$token" =~ ^[A-Za-z0-9_-]+$ ]]; then
+      log "Ignoring invalid ban list token: '$token'"
+      continue
+    fi
+    printf '%s\n' "$token"
+  done
+}
+
 set_pci_power_control() {
   if [ $# -lt 2 ]; then
     echo "Usage: set_pci_power_control [control_state] [banned_drivers]"
@@ -284,9 +310,10 @@ set_pci_power_control() {
   fi
 
   # Convert the comma-separated list of banned drivers into an array
-  local OIFS=$IFS
-  IFS=',' read -r -a banned_drivers <<< "$banned_drivers_str"
-  IFS=$OIFS
+  local -a banned_drivers=()
+  while IFS= read -r token; do
+    banned_drivers+=("$token")
+  done < <(normalize_ban_list "$banned_drivers_str")
 
   local device_driver
   for device_dir in /sys/bus/pci/devices/*; do
@@ -1177,9 +1204,12 @@ get_nic_driver() {
 
 optimize_nic_interrupt_affinity() {
   local banned_device_list=$1
-  
+
   # Convert the comma-separated list of banned drivers into an array
-  IFS=',' read -r -a banned_device_array <<< "$banned_device_list"
+  local -a banned_device_array=()
+  while IFS= read -r token; do
+    banned_device_array+=("$token")
+  done < <(normalize_ban_list "$banned_device_list")
 
   # CPU0 is always banned
   local -a banned_cpu_array=(0)
@@ -1190,7 +1220,7 @@ optimize_nic_interrupt_affinity() {
   local max_cpu=$(($(get_highest_cpu_number) + 1))
 
   # Only take into account banned devices if there are at least 4 efficent CPUs
-  if (( e_cpu_array_size >= 4 )); then  
+  if (( e_cpu_array_size >= 4 )); then
     for banned_device in "${banned_device_array[@]}"; do
       local -a to_ban=($(get_device_interrupts_cpus "$banned_device"))
       banned_cpu_array=("${banned_cpu_array[@]}" "${to_ban[@]}")
