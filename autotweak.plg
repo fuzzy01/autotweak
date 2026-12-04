@@ -2,10 +2,10 @@
 <!DOCTYPE PLUGIN [
 <!ENTITY name		"autotweak">
 <!ENTITY author		"fuzzy01">
-<!ENTITY version	"2026.11.21">
+<!ENTITY version	"2026.12.05">
 <!ENTITY launch		"Settings/AutoTweak">
 <!ENTITY pluginURL	"https://github.com/&author;/&name;/releases/latest/download/&name;.plg">
-<!ENTITY md5		"4d664b2c98daee944f449c1d86104980">
+<!ENTITY md5		"683d16e2683502b2f33f58c5861b5cb6">
 ]>
 
 <PLUGIN	name="&name;"
@@ -20,6 +20,13 @@
 
 ##&name;
 ###&version;
+- Set the NVMe power policy through the kernel's APST idle timeouts. Current kernels reject an APST table sent with nvme-cli. OS Default and uninstall restore the boot-time timeouts without a reboot. A drive with latency tolerance 0 is left off.
+- Fix NIC IRQ matching when interface names collide (for example eth1 vs eth10).
+- Guard the settings page against invalid config parse results.
+- Expose NIC IRQ and PCI PM ban lists as editable UI fields.
+- Add a downloadable diagnostics dump for forum support.
+
+###2026.11.21
 - Fix the NVMe power policy on nvme-cli 3.x. Leave it off when NVMe deep power states are disabled at boot.
 - Apply kernel boot options when syslinux.cfg has CRLF line endings. They take effect after a reboot.
 - Skip transmit-queue steering on single-queue NICs, and log affinity writes that fail.
