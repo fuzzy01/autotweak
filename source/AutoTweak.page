@@ -28,7 +28,14 @@ function parse_autotweak_cfg($plugin) {
     $def = "$docroot/plugins/$plugin/default.cfg";
     $flash = "/boot/config/plugins/$plugin/$plugin.cfg";
     $cfg = file_exists($def) ? parse_ini_file($def) : [];
-    return file_exists($flash) ? array_replace_recursive($cfg, parse_ini_file($flash)) : $cfg;
+    if (!is_array($cfg)) $cfg = [];
+
+    if (!file_exists($flash)) return $cfg;
+
+    $flash_cfg = parse_ini_file($flash);
+    if (!is_array($flash_cfg)) return $cfg;
+
+    return array_replace_recursive($cfg, $flash_cfg);
 }
 
 $cfg = parse_autotweak_cfg($plugin);
@@ -298,7 +305,7 @@ _(PC10 Hack)_:
 <?
 
 $output = shell_exec("bash -c " . escapeshellarg("lspci -vv 2>/dev/null | awk '/D3hot\+|ASPM/{print $0}' RS= | grep -P '(^[a-z0-9:.]+|Flags:|Status:.*PME-Enable|LnkCap:|LnkCtl:|LnkSta:|L1SubCap:|L1SubCtl1:)'"));
-$lines = explode(PHP_EOL, $output);
+$lines = explode(PHP_EOL, $output ?? '');
 
 echo "<pre>";
 foreach ($lines as $line) {
