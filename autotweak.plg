@@ -20,6 +20,7 @@
 
 ##&name;
 ###&version;
+- Set the NVMe power policy through the kernel's APST idle timeouts. Current kernels reject an APST table sent with nvme-cli. OS Default and uninstall restore the boot-time timeouts without a reboot. A drive with latency tolerance 0 is left off.
 - Fix NIC IRQ matching when interface names collide (for example eth1 vs eth10).
 - Guard the settings page against invalid config parse results.
 - Expose NIC IRQ and PCI PM ban lists as editable UI fields.
