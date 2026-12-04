@@ -54,8 +54,6 @@ $cfg = parse_autotweak_cfg($plugin);
 <input type="hidden" name="#file" value="<?php echo $plugin; ?>/<?php echo $plugin; ?>.cfg">
 <input type="hidden" name="#command" value="/plugins/<?php echo $plugin; ?>/scripts/<?php echo $plugin; ?>">
 <input type="hidden" name="#arg[1]" value="apply">
-<input type="hidden" name="NIC_IRQ_BANNED" value="<?=$cfg['NIC_IRQ_BANNED']?>">
-<input type="hidden" name="PCI_PM_BANNED" value="<?=$cfg['PCI_PM_BANNED']?>">
 
 _(Power Profile)_:
 : <select name="POWER_PROFILE">
@@ -101,6 +99,15 @@ _(PCI Power Management Control)_:
 > Please note that changes will take effect immediately and will apply to all compatible PCI devices detected by the system.
 > A system reboot is necessary for switching back to the default setting.
 > Warning: Be aware that changing this setting can affect system stability and performance. It is recommended to monitor the system after applying any changes and revert back if any undesirable behavior is observed.
+:end
+
+_(PCI PM Ban List)_:
+: <input type="text" name="PCI_PM_BANNED" maxlength="256" spellcheck="false" value="<?=htmlspecialchars($cfg['PCI_PM_BANNED'] ?? '', ENT_QUOTES, 'UTF-8')?>">
+
+:autotweak_pci_pm_banned_plug:
+> Comma-separated Linux driver names whose PCI devices are excluded from PCI Power Management Control (for example mei_me,nouveau,radeon,xhci_hcd).
+> Use driver names as shown under /sys/bus/pci/devices/*/driver (letters, digits, underscore, hyphen). Spaces around commas are fine.
+> Unknown or invalid tokens are ignored and do not block Apply. Default keeps ME, common GPU drivers, and USB xHCI out of runtime PM.
 :end
 
 _(Power Management Control on SATA ports)_:
@@ -149,6 +156,16 @@ _(Tweak NIC interrupt/queue affinities)_:
 > This feature is designed to optimize these by assigning different hardware queues (and their corresponding interrupts) to various CPUs. 
 > Additionally, for systems with hybrid CPUs, it aims to allocate these to E-cores. 
 > It also enables the Transmit Packet Steering (XPS) feature in the kernel to further enhance network performance.
+:end
+
+_(NIC IRQ Ban List)_:
+: <input type="text" name="NIC_IRQ_BANNED" maxlength="256" spellcheck="false" value="<?=htmlspecialchars($cfg['NIC_IRQ_BANNED'] ?? '', ENT_QUOTES, 'UTF-8')?>">
+
+:autotweak_nic_irq_banned_plug:
+> Comma-separated device or driver names whose IRQ CPUs are avoided when placing NIC interrupt/queue affinities (for example xhci_hcd).
+> Names are matched against /proc/interrupts. CPU0 is always banned for NIC IRQ placement, even if this list is empty.
+> Ban-list CPUs are only applied when at least four efficient CPUs are available. Spaces around commas are fine.
+> Unknown or invalid tokens (anything other than letters, digits, underscore, hyphen) are ignored and do not block Apply.
 :end
 
 _(Tweak TCP settings)_:
