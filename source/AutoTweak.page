@@ -316,6 +316,15 @@ _(PC10 Hack)_:
 <input type="button" value="Done" onclick="done()">
 </form>
 
+<div class="title"><span class="left"><i class="fa fa-download title"></i>Diagnostics</span></div>
+
+_(Download diagnostics)_:
+: <input type="button" value="Download diagnostics" onclick="window.location='/plugins/autotweak/diagnostics.php'">
+
+:autotweak_diagnostics_plug:
+> Downloads a short text dump for forum or GitHub support: Autotweak config, last apply summary from syslog (if present), a scoped ASPM/PCIe PM slice, a NIC IRQ/XPS sample, and Autotweak-related kernel cmdline parameters only.
+> Hostname and the full kernel cmdline are omitted to reduce personal information. Review the file before posting.
+:end
 
 <div class="title"><span class="left"><i class="fa fa-terminal title"></i>ASPM and PCIe PM status</span></div>
 

@@ -1684,9 +1684,211 @@ diag_aspm_status () {
   lspci -vv 2>/dev/null | awk '/Power Management.*?/{print $0}' RS= | grep --color -P '(^[a-z0-9:.]+|D0[+-]*|D1[+-]*|D2[+-]*|D3[a-z+-]*|ASPM.*?abled|ASPM_[^ ]*|ASPM L[^,]*)'
 }
 
-#
-# Main apply function 
-#
+# Scoped ASPM/PCIe PM slice (same filter as the Utilities page; no color).
+dump_aspm_slice() {
+  lspci -vv 2>/dev/null \
+    | awk '/D3hot\+|ASPM/{print $0}' RS= \
+    | grep -E '(^[a-z0-9:.]+|Flags:|Status:.*PME-Enable|LnkCap:|LnkCtl:|LnkSta:|L1SubCap:|L1SubCtl1:)' \
+    || echo "(unavailable)"
+}
+
+# Last autotweak syslog block since the most recent apply, hostname stripped.
+dump_last_apply_summary() {
+  local syslog="/var/log/syslog"
+  local lines start=0
+
+  if [ ! -r "$syslog" ]; then
+    echo "(not available: syslog unreadable)"
+    return 0
+  fi
+
+  # Keep only autotweak-tagged lines; drop the hostname field (field 4).
+  mapfile -t lines < <(grep -E ' autotweak(\[[0-9]+\])?:' "$syslog" 2>/dev/null \
+    | sed -E 's/^([A-Z][a-z]{2}[[:space:]]+[0-9]+[[:space:]]+[0-9:]+)[[:space:]]+[^[:space:]]+[[:space:]]+/\1 /' \
+    | tail -n 200)
+
+  if [ "${#lines[@]}" -eq 0 ]; then
+    echo "(not available)"
+    return 0
+  fi
+
+  for ((i = ${#lines[@]} - 1; i >= 0; i--)); do
+    if [[ "${lines[$i]}" == *"Appply "* || "${lines[$i]}" == *"Apply "* ]]; then
+      start=$i
+      break
+    fi
+  done
+
+  if [ "$start" -eq 0 ] && [[ "${lines[0]}" != *"Appply "* && "${lines[0]}" != *"Apply "* ]]; then
+    echo "(not available: no apply marker in recent syslog)"
+    return 0
+  fi
+
+  printf '%s\n' "${lines[@]:$start}"
+}
+
+# Physical NICs only: IRQ affinity sample + first few XPS queues (no MAC/IP).
+dump_nic_affinity_sample() {
+  local iface found=0 sample_limit=4
+  local irq irq_file aff queue qpath xps shown
+
+  for iface_path in /sys/class/net/*; do
+    iface=$(basename "$iface_path")
+    [ -d "/sys/class/net/$iface/device" ] || continue
+    found=1
+
+    local driver
+    driver=$(grep -oP 'DRIVER=\K.*' < /sys/class/net/"$iface"/device/uevent 2>/dev/null || true)
+    echo "iface=$iface driver=${driver:-unknown}"
+
+    local -a irqs=()
+    mapfile -t irqs < <(grep -iw "$iface" /proc/interrupts 2>/dev/null | awk '{print $1}' | tr -d ':' | head -n 8)
+    if [ "${#irqs[@]}" -eq 0 ]; then
+      echo "  irqs: (none)"
+    else
+      for irq in "${irqs[@]}"; do
+        irq_file="/proc/irq/$irq/smp_affinity_list"
+        if [ -r "$irq_file" ]; then
+          aff=$(tr -d '\n' < "$irq_file")
+        else
+          irq_file="/proc/irq/$irq/smp_affinity"
+          if [ -r "$irq_file" ]; then
+            aff=$(tr -d '\n' < "$irq_file")
+          else
+            aff="(unreadable)"
+          fi
+        fi
+        echo "  irq=$irq affinity=$aff"
+      done
+      local irq_total
+      irq_total=$(grep -iwc "$iface" /proc/interrupts 2>/dev/null || echo 0)
+      if [ "$irq_total" -gt "${#irqs[@]}" ]; then
+        echo "  irqs: showing ${#irqs[@]} of $irq_total"
+      fi
+    fi
+
+    shown=0
+    for qpath in /sys/class/net/"$iface"/queues/tx-*; do
+      [ -e "$qpath" ] || break
+      queue=$(basename "$qpath")
+      if [ -r "$qpath/xps_cpus" ]; then
+        xps=$(tr -d '\n' < "$qpath/xps_cpus")
+      else
+        xps="(missing)"
+      fi
+      echo "  $queue xps_cpus=$xps"
+      shown=$((shown + 1))
+      if [ "$shown" -ge "$sample_limit" ]; then
+        local tx_total
+        tx_total=$(get_tx_queue_count "$iface")
+        if [ "$tx_total" -gt "$sample_limit" ]; then
+          echo "  xps: showing $sample_limit of $tx_total tx queues"
+        fi
+        break
+      fi
+    done
+    if [ "$shown" -eq 0 ]; then
+      echo "  xps: (no tx queues)"
+    fi
+  done
+
+  if [ "$found" -eq 0 ]; then
+    echo "(no physical NICs found)"
+  fi
+}
+
+# Autotweak-owned / related cmdline tokens only (omit root=, UUID=, paths).
+dump_relevant_cmdline() {
+  local -a keys=(
+    nmi_watchdog
+    intel_idle.preferred_cstates
+    mitigations
+    irqaffinity
+    rcu_nocbs
+    pcie_aspm
+    pcie_aspm.policy
+    nvme_core.default_ps_max_latency_us
+    nvme_core.force_apst
+    processor.max_cstate
+    intel_idle.max_cstate
+  )
+  local cmdline token key val found=0
+  local -A live=()
+
+  if [ -r /proc/cmdline ]; then
+    read -r cmdline < /proc/cmdline
+    for token in $cmdline; do
+      key=${token%%=*}
+      for want in "${keys[@]}"; do
+        if [ "$key" = "$want" ]; then
+          live[$key]=$token
+          break
+        fi
+      done
+    done
+  fi
+
+  echo "live (/proc/cmdline, filtered):"
+  for key in "${keys[@]}"; do
+    if [ -n "${live[$key]:-}" ]; then
+      echo "  ${live[$key]}"
+      found=1
+    fi
+  done
+  if [ "$found" -eq 0 ]; then
+    echo "  (none of the watched parameters present)"
+  fi
+
+  echo "syslinux Unraid OS (Autotweak-managed):"
+  local managed
+  for key in nmi_watchdog intel_idle.preferred_cstates mitigations irqaffinity rcu_nocbs; do
+    if managed=$(get_kernel_parameter "$key" 2>/dev/null); then
+      echo "  $key=$managed"
+    else
+      echo "  $key=(unset)"
+    fi
+  done
+}
+
+# Forum/GitHub-oriented diagnostics dump (stdout). Minimizes PII: no hostname,
+# no full cmdline, no MAC/IP, scoped lspci/NIC samples only.
+dump_diagnostics() {
+  echo "=== Autotweak diagnostics ==="
+  echo "Generated: $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+  echo "Scope: cfg + last apply + ASPM slice + NIC affinity/XPS sample + relevant cmdline"
+  echo "PII: hostname omitted; full cmdline omitted; no MAC/IP addresses"
+  echo
+
+  echo "=== Config ==="
+  if [ -r "$CONFIG" ]; then
+    tr -d '\r' < "$CONFIG"
+  else
+    echo "(no flash config; defaults in use)"
+    echo "--- defaults ---"
+    if [ -r /usr/local/emhttp/plugins/autotweak/default.cfg ]; then
+      tr -d '\r' < /usr/local/emhttp/plugins/autotweak/default.cfg
+    elif [ -r /etc/autotweak/default.cfg ]; then
+      tr -d '\r' < /etc/autotweak/default.cfg
+    fi
+  fi
+  echo
+
+  echo "=== Last apply summary ==="
+  dump_last_apply_summary
+  echo
+
+  echo "=== ASPM / PCIe PM (scoped) ==="
+  dump_aspm_slice
+  echo
+
+  echo "=== NIC affinity / XPS sample ==="
+  dump_nic_affinity_sample
+  echo
+
+  echo "=== Relevant cmdline ==="
+  dump_relevant_cmdline
+}
+
 
 apply () {
   log "Appply $POWER_PROFILE profile"
