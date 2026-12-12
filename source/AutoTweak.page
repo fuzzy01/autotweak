@@ -177,6 +177,7 @@ _(Tweak TCP settings)_:
 :autotweak_tweak_tcp_plug:
 > This setting allows you to enable or disable the TCP optimization feature. 
 > If enabled it sets some TCP buffer size parameters based on the maximum physical interface speed detected in the system.
+> If disabled it leaves them as the system set them, and puts back the values it had changed while enabled.
 :end
 
 _(Tweak Housekeeping)_:
