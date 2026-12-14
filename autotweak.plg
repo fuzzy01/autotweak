@@ -2,10 +2,10 @@
 <!DOCTYPE PLUGIN [
 <!ENTITY name		"autotweak">
 <!ENTITY author		"fuzzy01">
-<!ENTITY version	"2026.12.05">
+<!ENTITY version	"2026.12.14">
 <!ENTITY launch		"Settings/AutoTweak">
 <!ENTITY pluginURL	"https://github.com/&author;/&name;/releases/latest/download/&name;.plg">
-<!ENTITY md5		"683d16e2683502b2f33f58c5861b5cb6">
+<!ENTITY md5		"254582d67c6c8b475296ea3b8935998d">
 ]>
 
 <PLUGIN	name="&name;"
@@ -20,6 +20,9 @@
 
 ##&name;
 ###&version;
+- Leave the system's TCP values alone when the TCP tweak is disabled. Restoring puts back only the values AutoTweak had changed.
+
+###2026.12.05
 - Set the NVMe power policy through the kernel's APST idle timeouts. Current kernels reject an APST table sent with nvme-cli. OS Default and uninstall restore the boot-time timeouts without a reboot. A drive with latency tolerance 0 is left off.
 - Fix NIC IRQ matching when interface names collide (for example eth1 vs eth10).
 - Guard the settings page against invalid config parse results.
