@@ -29,7 +29,7 @@ Matches the current Utilities page / `source/scripts/autotweak` apply path:
 
 | Area | What it does |
 |------|----------------|
-| **Power Profile** | CPU scaling governor and energy/performance preference (Performance, Balanced, Power Save, Power Super Save) |
+| **Power Profile** | CPU scaling governor and energy/performance preference (Performance, Balanced, Power Save, Power Super Save); on Unraid 7.0 and later the governor is set by Unraid's Power Mode instead |
 | **PCI ASPM Policy** | BIOS default, or force ASPM off / L0s+L1 / L0s+L1+L1+ |
 | **PCI Power Management Control** | OS default, enable (`auto`), or disable (`on`); respects the PCI PM ban list |
 | **SATA PM / Link PM** | Port runtime PM and link power policy (Performance / Balanced / Powersave) |
@@ -57,6 +57,7 @@ The text dump is meant for forum or GitHub support. It includes Autotweak config
 ## Important caveats
 
 - **Primary Unraid OS cmdline only.** Kernel parameters Autotweak owns are written only under the `label Unraid OS` block in `/boot/syslinux/syslinux.cfg`. GUI Mode and Safe Mode entries are left alone on purpose.
+- **Unraid's own settings come first.** Where Unraid has its own setting for a knob, Autotweak leaves that knob alone and the page greys the control out with a link to Unraid's setting: Settings → Power Options → Power Mode (CPU governor, Unraid 7.0 and later), and the Boot Parameters options Disable PCIe ASPM (`pcie_aspm=off`) and Disable NVMe Deep Power States (`nvme_core.default_ps_max_latency_us=0`), also when they are saved for the next boot only.
 - **Not a peer with other tweak plugins.** Anything else that also sets governors, ASPM, PCI/SATA PM, NIC IRQ affinity, TCP sysctls, or the same boot parameters will fight Autotweak.
 - **Stability tradeoffs.** Aggressive ASPM, PCI/SATA power management, mitigations-off, and the PC10 hack can hurt stability or security; monitor after changes and revert if needed.
 - **Partial restore on uninstall.** Unapply resets many settings; a reboot is still required for a full return to defaults. Some runtime knobs (for example NIC affinities) may not be fully reversed until reboot.
