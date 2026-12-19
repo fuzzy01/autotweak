@@ -1,4 +1,4 @@
-# Autotweak
+**Autotweak**
 
 Unraid plugin that adjusts the system's power profile for performance or energy efficiency, and fine-tunes TCP stack settings and NIC interrupt/queue affinities for network performance.
 
