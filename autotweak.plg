@@ -2,10 +2,10 @@
 <!DOCTYPE PLUGIN [
 <!ENTITY name		"autotweak">
 <!ENTITY author		"fuzzy01">
-<!ENTITY version	"2026.12.14">
+<!ENTITY version	"2026.12.21">
 <!ENTITY launch		"Settings/AutoTweak">
 <!ENTITY pluginURL	"https://github.com/&author;/&name;/releases/latest/download/&name;.plg">
-<!ENTITY md5		"254582d67c6c8b475296ea3b8935998d">
+<!ENTITY md5		"8d7a7ce5d238e2d21196c9a2903783d6">
 ]>
 
 <PLUGIN	name="&name;"
@@ -20,6 +20,11 @@
 
 ##&name;
 ###&version;
+- On Unraid 7.0 and later, leave the CPU governor to Unraid's Power Mode. Apply and uninstall skip it, including when Power Mode was never saved and reports "default", so an existing Power Profile stops applying. The settings page greys that control out and shows Unraid's value with a link.
+- Leave PCIe ASPM and NVMe deep power states to Unraid when Disable PCIe ASPM or Disable NVMe Deep Power States is set, including when saved for the next boot only. Apply skips them, uninstall leaves them alone while Unraid has them active, and the settings page greys those controls out and shows Unraid's value with a link.
+- Show the plugin name on the Plugins page in the usual size.
+
+###2026.12.14
 - Leave the system's TCP values alone when the TCP tweak is disabled. Restoring puts back only the values AutoTweak had changed.
 
 ###2026.12.05
